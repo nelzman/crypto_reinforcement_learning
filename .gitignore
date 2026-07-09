@@ -1,1 +1,5 @@
 artifacts
+__pycache__/
+.pytest_cache/
+models/*.keras
+src/reinforcement_learning/models/

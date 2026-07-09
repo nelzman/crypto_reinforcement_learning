@@ -1,21 +1,29 @@
+import argparse
+import os
+
 from agent.agent import Agent
-from functions import *
-import sys
+from functions import formatPrice, getState, getStateSequence, getStockDataVec
 
-if len(sys.argv) != 4:
-	print("Usage: python train.py [stock] [window] [episodes]")
-	exit()
+parser = argparse.ArgumentParser(description="Train a DQN trading agent.")
+parser.add_argument("stock", help="name of the CSV in the data/ directory (without extension)")
+parser.add_argument("window", type=int, help="number of past days in the state window")
+parser.add_argument("episodes", type=int, help="number of training episodes")
+parser.add_argument("--model-type", choices=["mlp", "transformer"], default="mlp",
+					help="Q-network architecture (default: mlp)")
+args = parser.parse_args()
 
-stock_name, window_size, episode_count = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+stock_name, window_size, episode_count = args.stock, args.window, args.episodes
+state_fn = getStateSequence if args.model_type == "transformer" else getState
 
-agent = Agent(window_size)
+agent = Agent(window_size, model_type=args.model_type)
 data = getStockDataVec(stock_name)
 l = len(data) - 1
 batch_size = 32
+os.makedirs("models", exist_ok=True)
 
 for e in range(episode_count + 1):
 	print("Episode " + str(e) + "/" + str(episode_count))
-	state = getState(data, 0, window_size + 1)
+	state = state_fn(data, 0, window_size + 1)
 
 	total_profit = 0
 	agent.inventory = []
@@ -24,7 +32,7 @@ for e in range(episode_count + 1):
 		action = agent.act(state)
 
 		# sit
-		next_state = getState(data, t + 1, window_size + 1)
+		next_state = state_fn(data, t + 1, window_size + 1)
 		reward = 0
 
 		if action == 1: # buy
@@ -33,7 +41,7 @@ for e in range(episode_count + 1):
 
 		elif action == 2 and len(agent.inventory) > 0: # sell
 			bought_price = agent.inventory.pop(0)
-			reward = max(data[t] - bought_price, 0)
+			reward = data[t] - bought_price
 			total_profit += data[t] - bought_price
 			print("Sell: " + formatPrice(data[t]) + " | Profit: " + formatPrice(data[t] - bought_price))
 
@@ -50,4 +58,4 @@ for e in range(episode_count + 1):
 			agent.expReplay(batch_size)
 
 	if e % 10 == 0:
-		agent.model.save("models/model_ep" + str(e))
+		agent.model.save("models/model_ep" + str(e) + ".keras")
